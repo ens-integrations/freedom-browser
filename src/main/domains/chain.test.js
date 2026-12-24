@@ -128,6 +128,41 @@ describe('ENSv2 ownership and resolver inspection', () => {
       await expect(chain.inspect(parsed)).rejects.toThrow('Unexpected legacy read: registry.owner');
     }
   });
+  describe('subnames', () => {
+    const subname = ({ status, current = ADDRESSES.resolver, offset = 0n }) => {
+      const { chain } = fixture();
+      const parent = parseName('freedom.eth');
+      chain.call = jest.fn(async (role, method, args) => {
+        if (method === 'getState') {
+          expect(args).toEqual([parent.tokenId]);
+          return [{ status, expiry: 1000000n, latestOwner: status === 2n ? ADDRESSES.usdc : ZeroAddress, tokenId: 1n, resource: 42n }];
+        }
+        if (method === 'isAvailable') return [false];
+        if (method === 'findResolver') return [current, parseName('www.freedom.eth').node, offset];
+        if (role === 'registry') return [method === 'owner' ? ADDRESSES.usdc : ADDRESSES.resolver];
+        if (role === 'resolver') return [method === 'contenthash' ? '0x' : ZeroAddress];
+        throw new Error(`Unexpected read: ${role}.${method}`);
+      });
+      return { chain, parsed: parseName('www.freedom.eth') };
+    };
+    test('keep their ENSv1 entry while the parent has not migrated', async () => {
+      const { chain, parsed } = subname({ status: 1n });
+      expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
+      expect(chain.call.mock.calls.some(([role]) => role === 'universalResolver')).toBe(false);
+    });
+    test('keep their ENSv1 entry when ENSv2 points at the same resolver', async () => {
+      const { chain, parsed } = subname({ status: 2n });
+      expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
+    });
+    test.each([
+      ['another resolver', { current: ADDRESSES.ensPublicResolver }],
+      ['no resolver', { current: ZeroAddress }],
+      ['only the parent’s resolver', { offset: 4n }],
+    ])('refuse a leftover ENSv1 entry when ENSv2 has %s', async (_label, route) => {
+      const { chain, parsed } = subname({ status: 2n, ...route });
+      await expect(chain.inspect(parsed)).rejects.toMatchObject({ code: 'DOMAIN_UNSUPPORTED' });
+    });
+  });
   test('permissioned records support ENS labels longer than DNS’s 63-byte default', async () => {
     const { chain, parsed } = fixture(ADDRESSES.usdc, `${'a'.repeat(64)}.eth`);
     chain.callAt = jest.fn(async (_role, _to, _method, [name, data]) => {
