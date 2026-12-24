@@ -154,6 +154,10 @@ describe('ENSv2 ownership and resolver inspection', () => {
       const { chain, parsed } = subname({ status: 2n });
       expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
     });
+    test.each([0n, 4n])('keep their ENSv1 entry when ENSv2 defers to ENSv1 at offset %s', async offset => {
+      const { chain, parsed } = subname({ status: 2n, current: ADDRESSES.ensV1Resolver, offset });
+      expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
+    });
     test.each([
       ['another resolver', { current: ADDRESSES.ensPublicResolver }],
       ['no resolver', { current: ZeroAddress }],

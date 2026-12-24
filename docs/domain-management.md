@@ -35,8 +35,9 @@ refused. Read-only ownership inspection still works when a current price quote
 cannot be qualified, with an explicit quote-unavailable explanation.
 
 Migrating a `.eth` name to ENSv2 leaves its subnames' ENSv1 entries behind. An
-ENSv1 subname entry is only read or edited while the Universal Resolver still
-points the subname at that same resolver; otherwise the subname is refused.
+ENSv1 subname entry is then only read or edited while the Universal Resolver
+defers to ENSv1 for the subname, as for unmigrated children of a locked name, or
+points it at that same resolver; otherwise the subname is refused.
 
 Transfers, primary names, subnames, other-chain addresses, delegate changes,
 resolver migration, marketplace/storefront/passport flows and bulk

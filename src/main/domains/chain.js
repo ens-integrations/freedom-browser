@@ -62,9 +62,10 @@ class DomainChain {
       const [resolver] = await this.call('registry', 'resolver', [parsed.node], snapshot);
       if (inV2) {
         // Migration leaves v1 subname entries behind. They only describe the
-        // name while ENSv2 still points it at that same resolver.
+        // name while ENSv2 still defers to ENSv1 for it (unmigrated children of
+        // a locked name) or points it at that same resolver.
         const [current, , offset] = await this.call('universalResolver', 'findResolver', [dnsEncode(parsed.name, 255)], snapshot);
-        if (!sameAddress(current, resolver) || offset !== 0n) refuse('This subname no longer uses its ENSv1 entry. Freedom cannot inspect or edit ENSv2 subnames yet; use its management app.', 'DOMAIN_UNSUPPORTED');
+        if (!sameAddress(current, this.addresses.ensV1Resolver) && (!sameAddress(current, resolver) || offset !== 0n)) refuse('This subname no longer uses its ENSv1 entry. Freedom cannot inspect or edit ENSv2 subnames yet; use its management app.', 'DOMAIN_UNSUPPORTED');
       }
       let owner = manager;
       let expiry = null;
