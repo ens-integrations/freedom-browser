@@ -12,6 +12,7 @@ const V2_ADDRESSES = Object.freeze({
   'ensOracle': '0x76f29609a363a8a1a2a6abe2e859c0f8916af469',
   'ensResolverImpl': '0x565b0f456a04ac9b48758190e90030623cff57c5',
   'ensFactory': '0x77510ba162dfea3d8989e3f0928a691b345730d2',
+  'ensV1Resolver': '0x394d8eb4a4fdf599384deab25f31d111d755c398',
   'usdc': '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
   'dai': '0x6B175474E89094C44Da98b954EedeAC495271d0F'
 });
@@ -107,5 +108,5 @@ const V2_ABI = Object.freeze({
 const PAYMENT_TOKENS = Object.freeze({ USDC: { role: 'usdc', symbol: 'USDC', decimals: 6 }, DAI: { role: 'dai', symbol: 'DAI', decimals: 18 } });
 const V2_CONTRACT_NAMES = Object.freeze({ ensRegistrar: 'ENSv2 ETH Registrar', ensRenewerV1: 'ENS Legacy Renewer',
   ensRegistry: 'ENSv2 ETH Registry', ensPublicResolver: 'ENS PublicResolverV2', ensOracle: 'ENSv2 Price Oracle',
-  ensResolverImpl: 'ENS Permissioned Resolver', ensFactory: 'ENS Verifiable Factory', usdc: 'USDC', dai: 'DAI' });
+  ensResolverImpl: 'ENS Permissioned Resolver', ensFactory: 'ENS Verifiable Factory', ensV1Resolver: 'ENSv1 Fallback Resolver', usdc: 'USDC', dai: 'DAI' });
 module.exports = { V2_ADDRESSES, V2_CODE_HASHES, V2_ABI, PAYMENT_TOKENS, V2_CONTRACT_NAMES };

@@ -13,6 +13,7 @@ function refuse(message, code = 'DOMAIN_UNAVAILABLE') { throw new DomainError(co
 const ADDRESSES = Object.freeze({
   ...V2_ADDRESSES,
   registry: '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e',
+  universalResolver: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe',
   base: '0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85',
   controller: '0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547',
   wrappedController: '0x253553366Da8546fC250F225fe3d25d0C782303b',
@@ -26,6 +27,7 @@ const ADDRESSES = Object.freeze({
 const CONTRACT_NAMES = Object.freeze({
   ...V2_CONTRACT_NAMES,
   registry: 'ENS Registry',
+  universalResolver: 'ENS Universal Resolver',
   base: 'ENS BaseRegistrar',
   controller: 'ENS ETHRegistrarController',
   wrappedController: 'ENS WrappedETHRegistrarController',
@@ -38,6 +40,7 @@ const REGISTRATION = '(string label,address owner,uint256 duration,bytes32 secre
 const ABI = Object.freeze({
   ...V2_ABI,
   registry: new Interface(['function owner(bytes32) view returns(address)', 'function resolver(bytes32) view returns(address)']),
+  universalResolver: new Interface(['function findResolver(bytes) view returns(address resolver,bytes32 node,uint256 offset)']),
   base: new Interface(['function ownerOf(uint256) view returns(address)', 'function nameExpires(uint256) view returns(uint256)', 'function controllers(address) view returns(bool)']),
   wrapper: new Interface(['function getData(uint256) view returns(address owner,uint32 fuses,uint64 expiry)', 'function controllers(address) view returns(bool)']),
   controller: new Interface([

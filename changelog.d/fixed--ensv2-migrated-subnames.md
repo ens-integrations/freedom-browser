@@ -1,0 +1,1 @@
+- Fixed Agent domain tools showing and offering to edit leftover ENSv1 records for subnames whose `.eth` parent has moved to ENSv2; those subnames are now refused with an explanation
