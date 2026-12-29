@@ -1,7 +1,7 @@
 'use strict';
 
 const { keccak256, toQuantity, dnsEncode } = require('ethers');
-const { ADDRESSES, ABI, CODE_HASHES, refuse, ZeroAddress } = require('./contracts');
+const { ADDRESSES, ABI, CODE_HASHES, parseName, refuse, ZeroAddress } = require('./contracts');
 const sameAddress = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const boundedRecord = value => {
   if (typeof value !== 'string' || Buffer.byteLength(value) > 8192) refuse('This existing record is too large for the direct domain editor. Use its management app.', 'DOMAIN_UNSUPPORTED');
@@ -50,16 +50,14 @@ class DomainChain {
     const snapshot = await this.snapshot(receipt);
     const role = parsed.namespace;
     if (role === 'eth') {
-      let v2;
-      if (parsed.topLevel) {
-        [v2] = await this.call('ensRegistry', 'getState', [parsed.tokenId], snapshot);
-        const [available] = await this.call('ensRegistrar', 'isAvailable', [parsed.label], snapshot);
-        // RESERVED entries are premigrated v1 names. An expired reservation
-        // still uses the legacy renewer during its contract-defined grace.
-        if (v2.status !== 1n && !(v2.status === 0n && v2.latestOwner === ZeroAddress && v2.expiry > 0n && !available)) {
-          return this.inspectV2(parsed, keys, snapshot, v2, available);
-        }
-      }
+      // A subname follows its second-level name into ENSv2.
+      const parent = parsed.topLevel ? parsed : parseName(parsed.name.split('.').slice(-2).join('.'));
+      const [v2] = await this.call('ensRegistry', 'getState', [parent.tokenId], snapshot);
+      const [v2Available] = await this.call('ensRegistrar', 'isAvailable', [parent.label], snapshot);
+      // RESERVED entries are premigrated v1 names. An expired reservation
+      // still uses the legacy renewer during its contract-defined grace.
+      const inV2 = v2.status !== 1n && !(v2.status === 0n && v2.latestOwner === ZeroAddress && v2.expiry > 0n && !v2Available);
+      if (inV2 && parsed.topLevel) return this.inspectV2(parsed, keys, snapshot, v2, v2Available);
       const [manager] = await this.call('registry', 'owner', [parsed.node], snapshot);
       const [resolver] = await this.call('registry', 'resolver', [parsed.node], snapshot);
       let owner = manager;
@@ -73,6 +71,19 @@ class DomainChain {
       let wrapperExpiry;
       let fuses;
       if (wrapped) [owner, fuses, wrapperExpiry] = await this.call('wrapper', 'getData', [parsed.node], snapshot);
+      if (inV2) {
+        // Migration leaves v1 subname entries behind. They only describe the
+        // name while ENSv2 defers to ENSv1 for it (unmigrated children of a
+        // locked name) or has the same owner and resolver for it.
+        const dnsName = dnsEncode(parsed.name, 255);
+        const [found, , offset] = await this.call('universalResolver', 'findResolver', [dnsName], snapshot);
+        const [v2Owner] = await this.call('universalHelper', 'findExactOwner', [dnsName], snapshot);
+        const deferred = sameAddress(found, this.addresses.ensV1Resolver);
+        const sameOwner = v2Owner === ZeroAddress ? deferred || manager === ZeroAddress : sameAddress(v2Owner, owner);
+        // Past offset 0 the resolver belongs to a parent, not to the subname.
+        const sameResolver = deferred || sameAddress(offset === 0n ? found : ZeroAddress, resolver);
+        if (!sameOwner || !sameResolver) refuse('ENSv1 and ENSv2 disagree about this subname, and ENSv2 applies. Freedom cannot inspect or edit ENSv2 subnames yet; use its management app.', 'DOMAIN_UNSUPPORTED');
+      }
       const available = false;
       const records = {};
       const resolverRole = sameAddress(resolver, this.addresses.resolver) ? 'resolver'
@@ -84,7 +95,7 @@ class DomainChain {
         records.text = Object.create(null);
         for (const key of keys) records.text[key] = boundedRecord((await this.call(resolverRole, 'text', [parsed.node, key], snapshot))[0]);
       }
-      return { ...parsed, ensVersion: 1, resolverRole, registryResource: v2?.resource.toString(), owner, manager, recordOwner: wrapped ? owner : manager, resolver, supportedResolver, wrapped, fuses: fuses?.toString(),
+      return { ...parsed, ensVersion: 1, resolverRole, registryResource: parsed.topLevel ? v2.resource.toString() : undefined, owner, manager, recordOwner: wrapped ? owner : manager, resolver, supportedResolver, wrapped, fuses: fuses?.toString(),
         wrapperExpiry: wrapperExpiry?.toString(), expiry: expiry?.toString() || null, available,
         active: manager !== ZeroAddress && (expiry === null || expiry > BigInt(snapshot.timestamp)), records, snapshot };
     }

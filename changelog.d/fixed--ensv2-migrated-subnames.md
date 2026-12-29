@@ -1,0 +1,1 @@
+- Agent domain tools no longer show or offer to edit outdated ENSv1 details of subnames whose `.eth` parent moved to ENSv2
