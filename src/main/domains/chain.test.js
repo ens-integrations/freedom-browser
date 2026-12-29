@@ -129,8 +129,11 @@ describe('ENSv2 ownership and resolver inspection', () => {
     }
   });
   describe('subnames', () => {
-    const subname = ({ status, current = ADDRESSES.resolver, offset = 0n }) => {
+    const OTHER = '0x0000000000000000000000000000000000000001';
+    // By default ENSv1 and ENSv2 hold the same owner and resolver.
+    const subname = ({ status = 2n, v1Owner = ADDRESSES.usdc, v1Resolver = ADDRESSES.resolver, v2Owner = ADDRESSES.usdc, found = ADDRESSES.resolver, offset = 0n, wrappedOwner }) => {
       const { chain } = fixture();
+      const parsed = parseName('www.freedom.eth');
       const parent = parseName('freedom.eth');
       chain.call = jest.fn(async (role, method, args) => {
         if (method === 'getState') {
@@ -138,33 +141,63 @@ describe('ENSv2 ownership and resolver inspection', () => {
           return [{ status, expiry: 1000000n, latestOwner: status === 2n ? ADDRESSES.usdc : ZeroAddress, tokenId: 1n, resource: 42n }];
         }
         if (method === 'isAvailable') return [false];
-        if (method === 'findResolver') return [current, parseName('www.freedom.eth').node, offset];
-        if (role === 'registry') return [method === 'owner' ? ADDRESSES.usdc : ADDRESSES.resolver];
+        if (method === 'findResolver') return [found, parsed.node, offset];
+        if (method === 'findExactOwner') return [v2Owner];
+        if (role === 'registry') return [method === 'owner' ? v1Owner : v1Resolver];
+        if (method === 'getData') return [wrappedOwner, 0n, 1000000n];
         if (role === 'resolver') return [method === 'contenthash' ? '0x' : ZeroAddress];
         throw new Error(`Unexpected read: ${role}.${method}`);
       });
-      return { chain, parsed: parseName('www.freedom.eth') };
+      return { chain, parsed };
     };
     test('keep their ENSv1 entry while the parent has not migrated', async () => {
       const { chain, parsed } = subname({ status: 1n });
       expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
-      expect(chain.call.mock.calls.some(([role]) => role === 'universalResolver')).toBe(false);
+      expect(chain.call.mock.calls.some(([role]) => role === 'universalResolver' || role === 'universalHelper')).toBe(false);
     });
-    test('keep their ENSv1 entry when ENSv2 points at the same resolver', async () => {
-      const { chain, parsed } = subname({ status: 2n });
-      expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
+    test('keep their ENSv1 entry when ENSv2 has the same owner and resolver', async () => {
+      const { chain, parsed } = subname({});
+      expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, owner: ADDRESSES.usdc, supportedResolver: true });
+    });
+    test('compare the ENSv2 owner with the owner of a wrapped name, not with the wrapper', async () => {
+      const wrapped = { v1Owner: ADDRESSES.wrapper, wrappedOwner: ADDRESSES.usdc };
+      const { chain, parsed } = subname(wrapped);
+      expect(await chain.inspect(parsed)).toMatchObject({ owner: ADDRESSES.usdc, wrapped: true });
+      const moved = subname({ ...wrapped, v2Owner: OTHER });
+      await expect(moved.chain.inspect(moved.parsed)).rejects.toMatchObject({ code: 'DOMAIN_UNSUPPORTED' });
     });
     test.each([0n, 4n])('keep their ENSv1 entry when ENSv2 defers to ENSv1 at offset %s', async offset => {
-      const { chain, parsed } = subname({ status: 2n, current: ADDRESSES.ensV1Resolver, offset });
+      const { chain, parsed } = subname({ v2Owner: ZeroAddress, found: ADDRESSES.ensV1Resolver, offset });
       expect(await chain.inspect(parsed)).toMatchObject({ ensVersion: 1, active: true, supportedResolver: true });
     });
     test.each([
-      ['another resolver', { current: ADDRESSES.ensPublicResolver }],
-      ['no resolver', { current: ZeroAddress }],
-      ['only the parent’s resolver', { offset: 4n }],
-    ])('refuse a leftover ENSv1 entry when ENSv2 has %s', async (_label, route) => {
-      const { chain, parsed } = subname({ status: 2n, ...route });
+      ['no resolver', { found: ZeroAddress }],
+      ['only a resolver of its parent', { offset: 4n }],
+    ])('without any entry are inactive when ENSv2 finds %s', async (_label, route) => {
+      const { chain, parsed } = subname({ v1Owner: ZeroAddress, v1Resolver: ZeroAddress, v2Owner: ZeroAddress, ...route });
+      expect(await chain.inspect(parsed)).toMatchObject({ active: false, owner: ZeroAddress, resolver: ZeroAddress, supportedResolver: false });
+    });
+    test.each([
+      ['another resolver', { found: ADDRESSES.ensPublicResolver }],
+      ['no resolver', { found: ZeroAddress }],
+      ['only a resolver of its parent', { offset: 4n }],
+      ['another owner', { v2Owner: OTHER }],
+      ['another owner while its resolver defers to ENSv1', { v2Owner: OTHER, found: ADDRESSES.ensV1Resolver }],
+      ['no owner', { v2Owner: ZeroAddress }],
+      ['no owner and neither side has a resolver', { v1Resolver: ZeroAddress, v2Owner: ZeroAddress, found: ZeroAddress }],
+      ['an entry that ENSv1 never had', { v1Owner: ZeroAddress, v1Resolver: ZeroAddress }],
+    ])('are refused when ENSv2 has %s', async (_label, route) => {
+      const { chain, parsed } = subname(route);
       await expect(chain.inspect(parsed)).rejects.toMatchObject({ code: 'DOMAIN_UNSUPPORTED' });
+    });
+    test.each(['findResolver', 'findExactOwner'])('surface a failed %s read instead of falling back to ENSv1', async failing => {
+      const { chain, parsed } = subname({});
+      const call = chain.call.getMockImplementation();
+      chain.call.mockImplementation(async (role, method, ...rest) => {
+        if (method === failing) throw new Error('RPC offline');
+        return call(role, method, ...rest);
+      });
+      await expect(chain.inspect(parsed)).rejects.toThrow('RPC offline');
     });
   });
   test('permissioned records support ENS labels longer than DNS’s 63-byte default', async () => {

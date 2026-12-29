@@ -41,6 +41,7 @@ const ABI = Object.freeze({
   ...V2_ABI,
   registry: new Interface(['function owner(bytes32) view returns(address)', 'function resolver(bytes32) view returns(address)']),
   universalResolver: new Interface(['function findResolver(bytes) view returns(address resolver,bytes32 node,uint256 offset)']),
+  universalHelper: new Interface(['function findExactOwner(bytes) view returns(address)']),
   base: new Interface(['function ownerOf(uint256) view returns(address)', 'function nameExpires(uint256) view returns(uint256)', 'function controllers(address) view returns(bool)']),
   wrapper: new Interface(['function getData(uint256) view returns(address owner,uint32 fuses,uint64 expiry)', 'function controllers(address) view returns(bool)']),
   controller: new Interface([

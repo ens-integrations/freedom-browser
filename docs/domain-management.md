@@ -34,10 +34,11 @@ are reported as unknown, not empty. Changed/unrecognized write deployments are
 refused. Read-only ownership inspection still works when a current price quote
 cannot be qualified, with an explicit quote-unavailable explanation.
 
-Migrating a `.eth` name to ENSv2 leaves its subnames' ENSv1 entries behind. An
-ENSv1 subname entry is then only read or edited while the Universal Resolver
-defers to ENSv1 for the subname, as for unmigrated children of a locked name, or
-points it at that same resolver; otherwise the subname is refused.
+Migrating a `.eth` name to ENSv2 leaves its subnames' ENSv1 entries behind. Once
+the parent is in ENSv2, a subname's ENSv1 entry is only read or edited while
+ENSv2 defers to ENSv1 for the subname, as for unmigrated children of a locked
+name, or has the same owner and resolver for it. A subname with no entry on
+either side is reported as inactive; any other subname is refused.
 
 Transfers, primary names, subnames, other-chain addresses, delegate changes,
 resolver migration, marketplace/storefront/passport flows and bulk

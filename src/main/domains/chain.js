@@ -60,13 +60,6 @@ class DomainChain {
       if (inV2 && parsed.topLevel) return this.inspectV2(parsed, keys, snapshot, v2, v2Available);
       const [manager] = await this.call('registry', 'owner', [parsed.node], snapshot);
       const [resolver] = await this.call('registry', 'resolver', [parsed.node], snapshot);
-      if (inV2) {
-        // Migration leaves v1 subname entries behind. They only describe the
-        // name while ENSv2 still defers to ENSv1 for it (unmigrated children of
-        // a locked name) or points it at that same resolver.
-        const [current, , offset] = await this.call('universalResolver', 'findResolver', [dnsEncode(parsed.name, 255)], snapshot);
-        if (!sameAddress(current, this.addresses.ensV1Resolver) && (!sameAddress(current, resolver) || offset !== 0n)) refuse('This subname no longer uses its ENSv1 entry. Freedom cannot inspect or edit ENSv2 subnames yet; use its management app.', 'DOMAIN_UNSUPPORTED');
-      }
       let owner = manager;
       let expiry = null;
       let wrapped = sameAddress(manager, ADDRESSES.wrapper);
@@ -78,6 +71,19 @@ class DomainChain {
       let wrapperExpiry;
       let fuses;
       if (wrapped) [owner, fuses, wrapperExpiry] = await this.call('wrapper', 'getData', [parsed.node], snapshot);
+      if (inV2) {
+        // Migration leaves v1 subname entries behind. They only describe the
+        // name while ENSv2 defers to ENSv1 for it (unmigrated children of a
+        // locked name) or has the same owner and resolver for it.
+        const dnsName = dnsEncode(parsed.name, 255);
+        const [found, , offset] = await this.call('universalResolver', 'findResolver', [dnsName], snapshot);
+        const [v2Owner] = await this.call('universalHelper', 'findExactOwner', [dnsName], snapshot);
+        const deferred = sameAddress(found, this.addresses.ensV1Resolver);
+        const sameOwner = v2Owner === ZeroAddress ? deferred || manager === ZeroAddress : sameAddress(v2Owner, owner);
+        // Past offset 0 the resolver belongs to a parent, not to the subname.
+        const sameResolver = deferred || sameAddress(offset === 0n ? found : ZeroAddress, resolver);
+        if (!sameOwner || !sameResolver) refuse('ENSv1 and ENSv2 disagree about this subname, and ENSv2 applies. Freedom cannot inspect or edit ENSv2 subnames yet; use its management app.', 'DOMAIN_UNSUPPORTED');
+      }
       const available = false;
       const records = {};
       const resolverRole = sameAddress(resolver, this.addresses.resolver) ? 'resolver'
